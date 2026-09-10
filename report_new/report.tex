@@ -1,0 +1,191 @@
+\documentclass[11pt,a4paper]{ctexart}
+\usepackage[a4paper,margin=2.25cm]{geometry}
+\usepackage{graphicx,booktabs,tabularx,enumitem,float,xcolor,listings,fancyhdr}
+
+\graphicspath{{imgs/}}
+\definecolor{mainblue}{HTML}{315EFB}
+\definecolor{codebg}{HTML}{F4F7FB}
+\definecolor{codegray}{HTML}{596579}
+\setlist{nosep,leftmargin=2em}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.2}
+\lstset{language=Python,basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},keywordstyle=\color{mainblue}\bfseries,
+  commentstyle=\color{codegray},stringstyle=\color{teal!70!black},
+  frame=single,rulecolor=\color{gray!35},breaklines=true,
+  showstringspaces=false,columns=fullflexible,numbers=left,
+  numberstyle=\tiny\color{gray},xleftmargin=1.5em,framexleftmargin=1em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Python 附加作业实验报告}
+\fancyhead[R]{调查问卷系统}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{15pt}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Python 附加作业实验报告：调查问卷系统}\par
+  \vspace{0.6em}
+  姓名：陈羽果\qquad
+  学号：2024012465\qquad 日期：\today
+\end{center}
+\vspace{0.4em}\hrule\vspace{1em}
+
+\section{作业内容与系统功能}
+
+本作业使用 Python 设计一个带图形界面的校园调查问卷。程序能够接收中文、英文和数字，提供填空、单选、多选及图片上传，并对用户输入进行检查。问卷提交后保存为 JSON 数据，选择题结果通过图表展示。
+
+问卷内容包括姓名、学号、年龄、国籍、邮箱等个人信息，以及以下问题：
+\begin{itemize}
+  \item 单选题：最喜欢的食堂、工作日睡觉时间、最喜欢的季节、最喜欢的电子元件；
+  \item 多选题：掌握的编程语言、认识的二次元角色；
+  \item 填空题：推荐一首歌曲、填写最先想到的单词；
+  \item 其他内容：上传头像或图片、填写附加意见。
+\end{itemize}
+
+程序主窗口采用卡片式分区和滚动布局。底部固定“清空表单”“查看统计”和“提交问卷”三个按钮，用户不需要滚动到页面末尾即可执行主要操作。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.74\textwidth]{01_questionnaire_overview_new.png}
+  \caption{调查问卷主界面}
+\end{figure}
+
+\section{Python 设计与实现}
+
+程序分为以下模块：\texttt{config.py} 保存题目和界面常量；\texttt{survey\_form.py} 构建主窗口；\texttt{validator.py} 完成输入检查；\texttt{data\_manager.py} 负责 JSON 读写和统计；\texttt{chart\_generator.py} 生成图表；\texttt{results\_window.py} 展示统计窗口。
+
+\begin{table}[H]
+\centering
+\caption{Python 模块}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+模块 & Python 实现 \\
+\midrule
+\texttt{survey\_form.py} & \texttt{SurveyForm(tk.Tk)}、\texttt{ScrollableFrame}、事件回调和控件变量绑定。 \\
+\texttt{validator.py} & 正则表达式、字符串处理、整数范围判断，以及统一的 \texttt{(bool, str)} 返回值。 \\
+\texttt{data\_manager.py} & \texttt{json.load/json.dump}、列表追加、字典计数和 ISO 时间戳。 \\
+\texttt{chart\_generator.py} & Matplotlib \texttt{Figure}、饼图、水平条形图和中文字体检测。 \\
+\texttt{results\_window.py} & \texttt{tk.Toplevel} 与 \texttt{FigureCanvasTkAgg} 图表嵌入。 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{界面生成与数据收集}
+
+题目信息存储在 config.py 中的列表和字典里。界面使用 \texttt{for} 循环读取配置，增加或修改题目时编辑 \texttt{config.py} 即可。个人信息使用 \texttt{Entry}，单选题使用同一个 \texttt{StringVar} 变量的 \texttt{Radiobutton}，多选题则对每个选项建立独立的 \texttt{BooleanVar}。程序将用户输入存入字典，再由 \texttt{\_collect\_response()} 统一读取，关键代码如下所示：
+
+\begin{lstlisting}
+for q in SINGLE_CHOICE:
+    resp[q["key"]] = self._radio_vars[q["key"]].get()
+
+for q in MULTIPLE_CHOICE:
+    resp[q["key"]] = [
+        option for option, var in self._check_vars[q["key"]].items()
+        if var.get()
+    ]
+\end{lstlisting}
+
+长问卷由 \texttt{Canvas}、内部 \texttt{Frame} 和垂直滚动条组成。内部框尺寸变化时重新设置 \texttt{scrollregion}，鼠标进入画布后绑定滚轮事件，离开时解除绑定。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\textwidth]{02_personal_information_filled_new.png}
+  \caption{中英文和数字信息填写示例}
+\end{figure}
+
+\subsection{校验、文件处理与统计}
+
+此部分对应 \texttt{validator.py} 和 \texttt{data\_manager.py}。校验函数与 Tkinter 分离，每个函数返回 \texttt{is\_valid} 和 \texttt{error\_message}。界面通过 \texttt{FIELD\_VALIDATORS} 映射表找到对应函数，依次检查全部字段，并把错误集中到一个列表中。代码片段如下：
+
+\begin{lstlisting}
+FIELD_VALIDATORS = {
+    "name": validate_name,
+    "student_id": validate_student_id,
+    "age": validate_age,
+    "email": validate_email,
+    "nationality": validate_nationality,
+} # 每个字段的校验函数
+
+for field in PERSONAL_FIELDS:
+    fn = FIELD_VALIDATORS.get(field["key"])
+    if fn:
+        ok, message = fn(resp[field["key"]])
+        # 分别对每个字段调用校验函数
+        if not ok:
+            errors.append(message)
+\end{lstlisting}
+
+姓名通过正则表达式限制为中文、英文字母、空格、连字符和撇号；学号要求 4--20 位字母或数字；年龄先使用 \texttt{isdigit()} 判断整数，再转换为 \texttt{int} 检查 1--120 的范围；邮箱匹配正则表达式。必答单选题不能为空，必答多选题的列表长度必须大于零。
+
+文件通过 \texttt{askopenfilename()} 对话框选择。扩展名检查通过后，Pillow 将图片缩放到 $120\times120$ 像素以内；提交时用 \texttt{shutil.copy2()} 复制到 \texttt{uploads}。
+
+数据保存时先读取原 JSON 数组，再在 \texttt{response}字典中加入 ISO 时间戳，然后 \texttt{append} 并写回文件。\texttt{ensure\_ascii=False} 可以让中文直接保存在文件中：
+
+\begin{lstlisting}
+response["submitted_at"] = datetime.now().isoformat(timespec="seconds") # 提交问卷的时间戳
+all_responses.append(response) 
+with open(DATA_FILE, "w", encoding="utf-8") as file:
+    json.dump(all_responses, file, ensure_ascii=False, indent=2)
+\end{lstlisting}
+
+统计时，单选答案按字符串计数，多选答案按列表逐项计数。饼图显示单选比例和人数，水平条形图显示多选次数。生成的 \texttt{Figure} 通过 \texttt{FigureCanvasTkAgg} 放入 \texttt{Toplevel}，不会额外打开 Matplotlib 窗口。
+
+\section{运行与操作结果}
+
+运行前安装 \texttt{matplotlib} 和 \texttt{Pillow}，然后进入 \texttt{survey\_app} 目录执行：
+\begin{lstlisting}[numbers=none]
+pip install -r requirements.txt
+python main.py
+\end{lstlisting}
+
+用户先填写个人信息，再选择单选和多选答案。填空题可输入中英文混合内容；点击“选择文件”上传图片后会立即显示缩略图。若输入不符合要求，提交按钮会弹出包含全部问题的错误对话框；校验通过后显示成功提示并清空表单。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth]{03_single_choice_filled_new.png}
+  \caption{单选题填写结果}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth]{04_multiple_choice_filled_new.png}
+  \caption{多选题填写结果}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.68\textwidth]{05_blank_upload_and_comments_new.png}
+  \caption{填空、图片上传和附加意见}
+\end{figure}
+
+点击“查看统计”后，程序读取已有的 10 份问卷。单选题以饼图表示比例，多选题按次数从高到低排列，填空题随机显示最多五条非空回答。统计界面同时验证了 JSON 读取、字典聚合、中文字体配置和 Tkinter 图表嵌入等实现。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.66\textwidth]{06_single_choice_statistics.png}
+  \caption{单选题饼图统计}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.64\textwidth]{07_multiple_choice_statistics.png}
+  \caption{多选题条形图统计}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.68\textwidth]{08_fill_blank_samples.png}
+  \caption{填空题回答抽样}
+\end{figure}
+
+\section{总结}
+
+本作业完成了从界面输入、数据校验、文件上传、JSON 保存到统计展示的完整流程。实现过程中综合使用了 Python 类、函数、列表与字典推导式、正则表达式、异常处理、文件读写和第三方库。模块化结构使题目配置、界面、校验、存储和绘图相互独立，也方便后续增加新题目或更换统计方式。
+
+当前程序离线收集问卷。后续可以增加文件重名处理、历史记录编辑、Excel 导出和同时写入保护，使系统适用于更正式的数据收集场景。
+
+\end{document}
